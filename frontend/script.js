@@ -125,7 +125,7 @@ function addMessage(content, type, sources = null, isWelcome = false) {
         html += `
             <details class="sources-collapsible">
                 <summary class="sources-header">Sources</summary>
-                <div class="sources-content">${sources.join(', ')}</div>
+                <div class="sources-content">${sources.map(renderSource).join(', ')}</div>
             </details>
         `;
     }
@@ -142,6 +142,20 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+}
+
+// Escape a value for use inside a double-quoted HTML attribute
+function escapeAttr(text) {
+    return escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Render one source as a link (label only, URL hidden) or plain text
+function renderSource(source) {
+    const { text, url } = typeof source === 'string' ? { text: source, url: null } : source;
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+        return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`;
+    }
+    return escapeHtml(text);
 }
 
 // Removed removeMessage function - no longer needed since we handle loading differently
