@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
     totalCourses = document.getElementById('totalCourses');
     courseTitles = document.getElementById('courseTitles');
     
+    setupThemeToggle();
     setupEventListeners();
     createNewSession();
     loadCourseStats();
@@ -42,6 +43,50 @@ function setupEventListeners() {
             chatInput.value = question;
             sendMessage();
         });
+    });
+}
+
+
+// Theme toggle
+const THEME_STORAGE_KEY = 'theme';
+let themeTransitionTimer = null;
+
+function getTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+// Keep the button's accessible name in sync: it names the action, not the state
+function updateThemeToggleLabel(button, theme) {
+    const label = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', label);
+}
+
+function applyTheme(theme, animate) {
+    const root = document.documentElement;
+    if (animate) {
+        // Crossfade colors only during the switch (see .theme-transition in style.css)
+        root.classList.add('theme-transition');
+        clearTimeout(themeTransitionTimer);
+        themeTransitionTimer = setTimeout(() => root.classList.remove('theme-transition'), 350);
+    }
+    root.setAttribute('data-theme', theme);
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch (e) {
+        // Storage unavailable (e.g. privacy mode): theme still applies for this page
+    }
+}
+
+function setupThemeToggle() {
+    const button = document.getElementById('themeToggle');
+    if (!button) return;
+    updateThemeToggleLabel(button, getTheme());
+    // A native <button> already handles Enter/Space and Tab focus
+    button.addEventListener('click', () => {
+        const next = getTheme() === 'light' ? 'dark' : 'light';
+        applyTheme(next, true);
+        updateThemeToggleLabel(button, next);
     });
 }
 
