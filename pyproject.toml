@@ -22,4 +22,12 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["backend"]
 testpaths = ["backend/tests"]
-markers = ["live: calls the real Anthropic API (set RUN_LIVE_TESTS=1)"]
+python_files = ["test_*.py"]
+addopts = ["-ra", "--strict-markers", "--tb=short"]
+markers = [
+    "live: calls the real Anthropic API (set RUN_LIVE_TESTS=1)",
+    "api: FastAPI endpoint tests against the test app (no model, Chroma or API calls)",
+]
+filterwarnings = [
+    "ignore:resource_tracker. There appear to be.*",
+]
