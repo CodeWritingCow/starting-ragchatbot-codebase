@@ -3,9 +3,11 @@ const API_URL = '/api';
 
 // Global state
 let currentSessionId = null;
+// Bumped on every "New Chat" so responses to queries from a previous chat are ignored
+let chatGeneration = 0;
 
 // DOM elements
-let chatMessages, chatInput, sendButton, totalCourses, courseTitles;
+let chatMessages, chatInput, sendButton, newChatButton, totalCourses, courseTitles;
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -13,6 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chatMessages = document.getElementById('chatMessages');
     chatInput = document.getElementById('chatInput');
     sendButton = document.getElementById('sendButton');
+    newChatButton = document.getElementById('newChatButton');
     totalCourses = document.getElementById('totalCourses');
     courseTitles = document.getElementById('courseTitles');
     
@@ -28,8 +31,10 @@ function setupEventListeners() {
     chatInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') sendMessage();
     });
-    
-    
+
+    // New chat
+    newChatButton.addEventListener('click', startNewChat);
+
     // Suggested questions
     document.querySelectorAll('.suggested-item').forEach(button => {
         button.addEventListener('click', (e) => {
@@ -45,6 +50,9 @@ function setupEventListeners() {
 async function sendMessage() {
     const query = chatInput.value.trim();
     if (!query) return;
+
+    const generation = chatGeneration;
+    const isStale = () => generation !== chatGeneration;
 
     // Disable input
     chatInput.value = '';
@@ -74,7 +82,16 @@ async function sendMessage() {
         if (!response.ok) throw new Error('Query failed');
 
         const data = await response.json();
-        
+
+        // User started a new chat while this was in flight: drop the answer,
+        // and discard the session if this request was the one that created it
+        if (isStale()) {
+            if (data.session_id && data.session_id !== currentSessionId) {
+                deleteSession(data.session_id);
+            }
+            return;
+        }
+
         // Update session ID if new
         if (!currentSessionId) {
             currentSessionId = data.session_id;
@@ -85,10 +102,13 @@ async function sendMessage() {
         addMessage(data.answer, 'assistant', data.sources);
 
     } catch (error) {
+        if (isStale()) return;
         // Replace loading message with error
         loadingMessage.remove();
         addMessage(`Error: ${error.message}`, 'assistant');
     } finally {
+        // A newer chat has already reset the input; don't steal focus or state
+        if (isStale()) return;
         chatInput.disabled = false;
         sendButton.disabled = false;
         chatInput.focus();
@@ -190,6 +210,29 @@ async function createNewSession() {
     currentSessionId = null;
     chatMessages.innerHTML = '';
     addMessage('Welcome to the Course Materials Assistant! I can help you with questions about courses, lessons and specific content. What would you like to know?', 'assistant', null, true);
+}
+
+// Reset the conversation in place: clear the UI, abandon any in-flight query,
+// and tell the backend to drop the old session's history.
+// The backend creates a fresh session on the next query.
+function startNewChat() {
+    const oldSessionId = currentSessionId;
+    chatGeneration++;
+
+    createNewSession();
+
+    chatInput.value = '';
+    chatInput.disabled = false;
+    sendButton.disabled = false;
+    chatInput.focus();
+
+    if (oldSessionId) deleteSession(oldSessionId);
+}
+
+// Fire-and-forget cleanup of a backend session
+function deleteSession(sessionId) {
+    fetch(`${API_URL}/session/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
+        .catch(error => console.warn('Failed to delete session:', error));
 }
 
 // Load course statistics
