@@ -19,7 +19,7 @@ cd backend && uv run uvicorn app:app --reload --port 8000   # run (or ./run.sh i
 
 - UI at http://localhost:8000, Swagger at http://localhost:8000/docs.
 - The server **must be started from `backend/`**: `app.py` uses `../docs`, `../frontend`, and `config.py` uses `./chroma_db`, all relative to the working directory.
-- Tests live in `backend/tests/` (pytest, configured in `pyproject.toml`): run `uv run pytest` from the repo root. Tests marked `live` call the real Anthropic API and are skipped unless `RUN_LIVE_TESTS=1` (e.g. `RUN_LIVE_TESTS=1 uv run pytest -m live -s`). No linter or formatter is configured. `main.py` at the root is an unused placeholder.
+- Tests live in `backend/tests/` (pytest, configured in `pyproject.toml`): run `uv run pytest` from the repo root. Tests marked `live` call the real Anthropic API and are skipped unless `RUN_LIVE_TESTS=1` (e.g. `RUN_LIVE_TESTS=1 uv run pytest -m live -s`). Python code is formatted with `black` (dev dependency, config under `[tool.black]` in `pyproject.toml`): run `./scripts/format.sh` (or `uv run black .`) to format, and `./scripts/quality.sh` to run `black --check` plus pytest without changing files. No linter is configured. `main.py` at the root is an unused placeholder.
 
 ## Architecture
 

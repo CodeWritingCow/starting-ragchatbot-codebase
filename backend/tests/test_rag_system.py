@@ -1,4 +1,5 @@
 """Tests for how RAGSystem (and the /api/query endpoint) handles content questions."""
+
 import dataclasses
 import importlib
 import sys
@@ -13,7 +14,9 @@ from rag_system import RAGSystem
 
 def build_rag(store, tmp_dir, client=None) -> RAGSystem:
     """A RAGSystem wired to `store`, with a scripted Anthropic client."""
-    cfg = dataclasses.replace(config, CHROMA_PATH=str(tmp_dir), ANTHROPIC_API_KEY="test-key")
+    cfg = dataclasses.replace(
+        config, CHROMA_PATH=str(tmp_dir), ANTHROPIC_API_KEY="test-key"
+    )
     rag = RAGSystem(cfg)
     rag.vector_store = store
     rag.search_tool.store = store
@@ -39,15 +42,26 @@ def api_calls(rag):
 # Content questions through RAGSystem.query
 # ---------------------------------------------------------------------------
 
-def test_content_query_returns_answer_and_sources(rag, make_tool_use_response, make_text_response):
+
+def test_content_query_returns_answer_and_sources(
+    rag, make_tool_use_response, make_text_response
+):
     script(
         rag,
-        make_tool_use_response(tool_input={"query": "metadata filtering", "course_name": "Fixture", "lesson_number": 2}),
+        make_tool_use_response(
+            tool_input={
+                "query": "metadata filtering",
+                "course_name": "Fixture",
+                "lesson_number": 2,
+            }
+        ),
         make_text_response("Filters restrict a search by metadata."),
     )
     session = rag.session_manager.create_session()
 
-    answer, sources = rag.query("How does metadata filtering work in lesson 2?", session)
+    answer, sources = rag.query(
+        "How does metadata filtering work in lesson 2?", session
+    )
 
     assert answer == "Filters restrict a search by metadata."
     assert sources, "content query produced no sources"
@@ -64,10 +78,15 @@ def test_query_sends_question_and_tools_to_claude(rag, make_text_response):
     rag.query("What is an embedding?")
     first = api_calls(rag)[0]
     assert "What is an embedding?" in first["messages"][0]["content"]
-    assert {t["name"] for t in first["tools"]} == {"search_course_content", "get_course_outline"}
+    assert {t["name"] for t in first["tools"]} == {
+        "search_course_content",
+        "get_course_outline",
+    }
 
 
-def test_sources_are_reset_after_each_query(rag, make_tool_use_response, make_text_response):
+def test_sources_are_reset_after_each_query(
+    rag, make_tool_use_response, make_text_response
+):
     script(
         rag,
         make_tool_use_response(tool_input={"query": "embeddings"}),
@@ -81,7 +100,9 @@ def test_sources_are_reset_after_each_query(rag, make_tool_use_response, make_te
     assert rag.search_tool.last_sources == []
 
 
-def test_session_history_records_exchange_and_is_sent_next_time(rag, make_text_response):
+def test_session_history_records_exchange_and_is_sent_next_time(
+    rag, make_text_response
+):
     script(rag, make_text_response("answer one"), make_text_response("answer two"))
     session = rag.session_manager.create_session()
     rag.query("question one", session)
@@ -99,10 +120,14 @@ def test_general_question_has_no_sources(rag, make_text_response):
     assert sources == []
 
 
-def test_content_query_with_unknown_course_still_answers(rag, make_tool_use_response, make_text_response):
+def test_content_query_with_unknown_course_still_answers(
+    rag, make_tool_use_response, make_text_response
+):
     script(
         rag,
-        make_tool_use_response(tool_input={"query": "x", "course_name": "Totally Different Thing"}),
+        make_tool_use_response(
+            tool_input={"query": "x", "course_name": "Totally Different Thing"}
+        ),
         make_text_response("No content found."),
     )
     # Nearest-match resolution means even an unrelated name resolves to the fixture course
@@ -114,30 +139,45 @@ def test_content_query_with_unknown_course_still_answers(rag, make_tool_use_resp
 # /api/query endpoint: any exception in RAGSystem.query is the UI's "Query failed"
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def app_module(monkeypatch, tmp_path_factory):
     """Import backend/app.py without touching the real chroma_db."""
-    from fastapi.testclient import TestClient  # noqa: F401  (fail early if httpx is missing)
+    from fastapi.testclient import (
+        TestClient,
+    )  # noqa: F401  (fail early if httpx is missing)
 
     monkeypatch.chdir(BACKEND_DIR)  # app.py mounts ../frontend relative to cwd
     if "app" not in sys.modules:
-        monkeypatch.setattr(config, "CHROMA_PATH", str(tmp_path_factory.mktemp("app_chroma")))
+        monkeypatch.setattr(
+            config, "CHROMA_PATH", str(tmp_path_factory.mktemp("app_chroma"))
+        )
     return importlib.import_module("app")
 
 
-def test_endpoint_returns_answer_and_sources(app_module, rag, monkeypatch, make_tool_use_response, make_text_response):
+def test_endpoint_returns_answer_and_sources(
+    app_module, rag, monkeypatch, make_tool_use_response, make_text_response
+):
     from fastapi.testclient import TestClient
 
-    script(rag, make_tool_use_response(tool_input={"query": "embeddings"}), make_text_response("An embedding is..."))
+    script(
+        rag,
+        make_tool_use_response(tool_input={"query": "embeddings"}),
+        make_text_response("An embedding is..."),
+    )
     monkeypatch.setattr(app_module, "rag_system", rag)
 
-    resp = TestClient(app_module.app).post("/api/query", json={"query": "What is an embedding?"})
+    resp = TestClient(app_module.app).post(
+        "/api/query", json={"query": "What is an embedding?"}
+    )
 
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["answer"] == "An embedding is..."
     assert body["session_id"]
-    assert body["sources"] and body["sources"][0]["url"].startswith("https://example.com/")
+    assert body["sources"] and body["sources"][0]["url"].startswith(
+        "https://example.com/"
+    )
 
 
 def test_endpoint_turns_query_exception_into_500(app_module, rag, monkeypatch):
@@ -156,6 +196,7 @@ def test_endpoint_turns_query_exception_into_500(app_module, rag, monkeypatch):
 # ---------------------------------------------------------------------------
 # Live end to end: production config + production data + real Anthropic API
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.live
 @pytest.mark.parametrize(

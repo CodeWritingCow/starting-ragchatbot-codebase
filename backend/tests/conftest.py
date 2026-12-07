@@ -3,6 +3,7 @@
 Run from the repo root with `uv run pytest` (pyproject puts backend/ on sys.path).
 Live tests that call the real Anthropic API are skipped unless RUN_LIVE_TESTS=1.
 """
+
 import os
 import shutil
 from pathlib import Path
@@ -47,6 +48,7 @@ Metadata filters restrict a vector search to documents whose metadata matches a 
 # Live-test gating
 # ---------------------------------------------------------------------------
 
+
 def pytest_runtest_setup(item):
     if "live" in item.keywords:
         if os.getenv("RUN_LIVE_TESTS") != "1":
@@ -58,6 +60,7 @@ def pytest_runtest_setup(item):
 # ---------------------------------------------------------------------------
 # Vector store fixtures (session scoped: loading the embedding model is slow)
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture(scope="session")
 def fixture_course_file(tmp_path_factory) -> Path:
@@ -92,6 +95,7 @@ def real_store_copy(tmp_path_factory) -> VectorStore:
 # Fake Anthropic responses
 # ---------------------------------------------------------------------------
 
+
 def text_block(text: str):
     return SimpleNamespace(type="text", text=text)
 
@@ -111,8 +115,16 @@ def make_text_response():
 
 @pytest.fixture
 def make_tool_use_response():
-    def _make(name="search_course_content", tool_input=None, block_id="toolu_test_1", preamble=None):
+    def _make(
+        name="search_course_content",
+        tool_input=None,
+        block_id="toolu_test_1",
+        preamble=None,
+    ):
         blocks = [text_block(preamble)] if preamble else []
-        blocks.append(tool_use_block(name, tool_input or {"query": "embeddings"}, block_id))
+        blocks.append(
+            tool_use_block(name, tool_input or {"query": "embeddings"}, block_id)
+        )
         return fake_response(blocks, "tool_use")
+
     return _make
