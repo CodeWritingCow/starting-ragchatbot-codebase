@@ -4,9 +4,15 @@ These run against `create_test_app` (see conftest.py), which mirrors the routes 
 backend/app.py with a mocked RAGSystem and a temp frontend directory, so nothing
 here loads the embedding model, touches chroma_db or calls Anthropic.
 """
+
 import pytest
 
-from conftest import FIXTURE_COURSE_TITLE, FIXTURE_LESSON_LINKS, TEST_INDEX_HTML, TEST_SESSION_ID
+from conftest import (
+    FIXTURE_COURSE_TITLE,
+    FIXTURE_LESSON_LINKS,
+    TEST_INDEX_HTML,
+    TEST_SESSION_ID,
+)
 
 pytestmark = pytest.mark.api
 
@@ -15,6 +21,7 @@ pytestmark = pytest.mark.api
 # POST /api/query
 # ---------------------------------------------------------------------------
 
+
 def test_query_returns_answer_sources_and_new_session(client, mock_rag_system):
     resp = client.post("/api/query", json={"query": "What is an embedding?"})
 
@@ -22,18 +29,24 @@ def test_query_returns_answer_sources_and_new_session(client, mock_rag_system):
     body = resp.json()
     assert body["answer"] == "An embedding is a list of numbers that captures meaning."
     assert body["session_id"] == TEST_SESSION_ID
-    assert body["sources"] == [{
-        "text": f"{FIXTURE_COURSE_TITLE} - Lesson 1",
-        "url": FIXTURE_LESSON_LINKS[1],
-        "course_title": FIXTURE_COURSE_TITLE,
-        "lesson_number": 1,
-    }]
+    assert body["sources"] == [
+        {
+            "text": f"{FIXTURE_COURSE_TITLE} - Lesson 1",
+            "url": FIXTURE_LESSON_LINKS[1],
+            "course_title": FIXTURE_COURSE_TITLE,
+            "lesson_number": 1,
+        }
+    ]
     mock_rag_system.session_manager.create_session.assert_called_once_with()
-    mock_rag_system.query.assert_called_once_with("What is an embedding?", TEST_SESSION_ID)
+    mock_rag_system.query.assert_called_once_with(
+        "What is an embedding?", TEST_SESSION_ID
+    )
 
 
 def test_query_reuses_given_session(client, mock_rag_system):
-    resp = client.post("/api/query", json={"query": "And lesson 2?", "session_id": "session_existing"})
+    resp = client.post(
+        "/api/query", json={"query": "And lesson 2?", "session_id": "session_existing"}
+    )
 
     assert resp.status_code == 200
     assert resp.json()["session_id"] == "session_existing"
@@ -56,11 +69,18 @@ def test_query_fills_optional_source_fields_with_null(client, mock_rag_system):
     resp = client.post("/api/query", json={"query": "q"})
 
     assert resp.json()["sources"] == [
-        {"text": "Some Course", "url": None, "course_title": None, "lesson_number": None}
+        {
+            "text": "Some Course",
+            "url": None,
+            "course_title": None,
+            "lesson_number": None,
+        }
     ]
 
 
-@pytest.mark.parametrize("payload", [{}, {"session_id": "s"}, {"query": None}, {"query": 123}])
+@pytest.mark.parametrize(
+    "payload", [{}, {"session_id": "s"}, {"query": None}, {"query": 123}]
+)
 def test_query_rejects_invalid_body(client, mock_rag_system, payload):
     resp = client.post("/api/query", json=payload)
 
@@ -69,7 +89,9 @@ def test_query_rejects_invalid_body(client, mock_rag_system, payload):
 
 
 def test_query_rejects_non_json_body(client):
-    resp = client.post("/api/query", content="not json", headers={"Content-Type": "text/plain"})
+    resp = client.post(
+        "/api/query", content="not json", headers={"Content-Type": "text/plain"}
+    )
 
     assert resp.status_code == 422
 
@@ -84,7 +106,10 @@ def test_query_error_becomes_500_with_detail(client, mock_rag_system):
 
 
 def test_query_malformed_source_becomes_500(client, mock_rag_system):
-    mock_rag_system.query.return_value = ("Answer", [{"url": "https://example.com"}])  # no "text"
+    mock_rag_system.query.return_value = (
+        "Answer",
+        [{"url": "https://example.com"}],
+    )  # no "text"
 
     resp = client.post("/api/query", json={"query": "q"})
 
@@ -102,6 +127,7 @@ def test_get_on_query_falls_through_to_static_404(client, mock_rag_system):
 # GET /api/courses
 # ---------------------------------------------------------------------------
 
+
 def test_courses_returns_stats(client, mock_rag_system):
     resp = client.get("/api/courses")
 
@@ -111,7 +137,10 @@ def test_courses_returns_stats(client, mock_rag_system):
 
 
 def test_courses_when_catalog_is_empty(client, mock_rag_system):
-    mock_rag_system.get_course_analytics.return_value = {"total_courses": 0, "course_titles": []}
+    mock_rag_system.get_course_analytics.return_value = {
+        "total_courses": 0,
+        "course_titles": [],
+    }
 
     resp = client.get("/api/courses")
 
@@ -138,17 +167,21 @@ def test_courses_missing_key_becomes_500(client, mock_rag_system):
 # DELETE /api/session/{session_id}
 # ---------------------------------------------------------------------------
 
+
 def test_delete_session(client, mock_rag_system):
     resp = client.delete("/api/session/session_abc")
 
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
-    mock_rag_system.session_manager.delete_session.assert_called_once_with("session_abc")
+    mock_rag_system.session_manager.delete_session.assert_called_once_with(
+        "session_abc"
+    )
 
 
 # ---------------------------------------------------------------------------
 # Static frontend at /
 # ---------------------------------------------------------------------------
+
 
 def test_root_serves_index_html(client):
     resp = client.get("/")

@@ -32,3 +32,6 @@ Thumbs.db
 
 # Playwright MCP artifacts
 .playwright-mcp/
+
+# git worktrees
+.trees/

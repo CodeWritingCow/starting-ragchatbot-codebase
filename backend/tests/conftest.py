@@ -140,7 +140,9 @@ def make_tool_use_response():
 # ---------------------------------------------------------------------------
 
 TEST_SESSION_ID = "session_test_1"
-TEST_INDEX_HTML = "<!DOCTYPE html><html><body><h1>Course Materials Assistant</h1></body></html>"
+TEST_INDEX_HTML = (
+    "<!DOCTYPE html><html><body><h1>Course Materials Assistant</h1></body></html>"
+)
 
 
 def create_test_app(rag_system, frontend_dir: Path):
@@ -211,12 +213,14 @@ def mock_rag_system():
     rag.session_manager.create_session.return_value = TEST_SESSION_ID
     rag.query.return_value = (
         "An embedding is a list of numbers that captures meaning.",
-        [{
-            "text": f"{FIXTURE_COURSE_TITLE} - Lesson 1",
-            "url": FIXTURE_LESSON_LINKS[1],
-            "course_title": FIXTURE_COURSE_TITLE,
-            "lesson_number": 1,
-        }],
+        [
+            {
+                "text": f"{FIXTURE_COURSE_TITLE} - Lesson 1",
+                "url": FIXTURE_LESSON_LINKS[1],
+                "course_title": FIXTURE_COURSE_TITLE,
+                "lesson_number": 1,
+            }
+        ],
     )
     rag.get_course_analytics.return_value = {
         "total_courses": 1,
