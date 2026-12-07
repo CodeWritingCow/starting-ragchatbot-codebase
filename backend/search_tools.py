@@ -61,7 +61,9 @@ class CourseSearchTool(Tool):
         Returns:
             Formatted search results or error message
         """
-        
+        # Clear sources from any earlier call so a failed or empty search records none
+        self.last_sources = []
+
         # Use the vector store's unified search interface
         results = self.store.search(
             query=query,
@@ -161,6 +163,7 @@ class CourseOutlineTool(Tool):
         Unlike content search, the course link is included in the text because
         outline answers must show it.
         """
+        self.last_sources = []  # A lookup that finds no course records no source
         outline = self.store.get_course_outline(course_title)
         if not outline:
             return f"No course found matching '{course_title}'."
@@ -191,7 +194,8 @@ class ToolManager:
     
     def __init__(self):
         self.tools = {}
-    
+        self._query_sources = []  # Sources from every tool call since the last reset, in call order
+
     def register_tool(self, tool: Tool):
         """Register any tool that implements the Tool interface"""
         tool_def = tool.get_tool_definition()
@@ -210,18 +214,19 @@ class ToolManager:
         if tool_name not in self.tools:
             return f"Tool '{tool_name}' not found"
         
-        return self.tools[tool_name].execute(**kwargs)
-    
+        tool = self.tools[tool_name]
+        result = tool.execute(**kwargs)
+        # A query can run several tools in sequence; keep every call's sources
+        self._query_sources.extend(getattr(tool, "last_sources", None) or [])
+        return result
+
     def get_last_sources(self) -> list:
-        """Get sources from the last search operation"""
-        # Check all tools for last_sources attribute
-        for tool in self.tools.values():
-            if hasattr(tool, 'last_sources') and tool.last_sources:
-                return tool.last_sources
-        return []
+        """Get sources from every tool call since the last reset, in call order"""
+        return list(self._query_sources)
 
     def reset_sources(self):
         """Reset sources from all tools that track sources"""
+        self._query_sources = []
         for tool in self.tools.values():
             if hasattr(tool, 'last_sources'):
                 tool.last_sources = []

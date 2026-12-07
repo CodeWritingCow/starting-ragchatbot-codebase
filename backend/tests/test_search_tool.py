@@ -144,3 +144,38 @@ def test_production_data_returns_content(real_store_copy, query, course_name, le
     assert not out.startswith(("No ", "Search error")), out
     assert tool.last_sources
     assert all(s["url"] for s in tool.last_sources), "every production source should have a link"
+
+
+# ---------------------------------------------------------------------------
+# ToolManager: sources across several tool calls in one query
+# ---------------------------------------------------------------------------
+
+def test_execute_clears_stale_sources_when_next_search_is_empty(mock_store):
+    tool = CourseSearchTool(mock_store)
+    tool.last_sources = [{"text": "stale"}]
+    mock_store.search.return_value = results([], [])
+    tool.execute("q")
+    assert tool.last_sources == []
+
+
+def test_manager_collects_sources_from_each_call_in_order(mock_store):
+    from search_tools import CourseOutlineTool, ToolManager
+
+    mock_store.get_course_outline.return_value = {
+        "title": "Course A", "course_link": "https://a", "lessons": [],
+    }
+    mock_store.search.return_value = results(
+        ["text"], [{"course_title": "Course B", "lesson_number": 3}]
+    )
+    manager = ToolManager()
+    manager.register_tool(CourseSearchTool(mock_store))
+    manager.register_tool(CourseOutlineTool(mock_store))
+
+    manager.execute_tool("get_course_outline", course_title="A")
+    manager.execute_tool("search_course_content", query="q")
+
+    assert [s["text"] for s in manager.get_last_sources()] == ["Course A", "Course B - Lesson 3"]
+
+    manager.reset_sources()
+    assert manager.get_last_sources() == []
+    assert all(t.last_sources == [] for t in manager.tools.values())
