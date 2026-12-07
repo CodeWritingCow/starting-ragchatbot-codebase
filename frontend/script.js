@@ -122,10 +122,12 @@ function addMessage(content, type, sources = null, isWelcome = false) {
     let html = `<div class="message-content">${displayContent}</div>`;
     
     if (sources && sources.length > 0) {
+        const groups = groupSources(sources);
+        const count = groups.reduce((n, g) => n + g.items.length, 0);
         html += `
             <details class="sources-collapsible">
-                <summary class="sources-header">Sources</summary>
-                <div class="sources-content">${sources.join(', ')}</div>
+                <summary class="sources-header">Sources <span class="sources-count">${count}</span></summary>
+                <div class="sources-content">${groups.map(renderSourceGroup).join('')}</div>
             </details>
         `;
     }
@@ -142,6 +144,44 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+}
+
+// Escape a value for use inside a double-quoted HTML attribute
+function escapeAttr(text) {
+    return escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Group sources by course, merge duplicate lessons, and sort lessons by number
+function groupSources(sources) {
+    const groups = new Map();
+    for (const raw of sources) {
+        const s = typeof raw === 'string' ? { text: raw } : raw;
+        const course = s.course_title || s.text;
+        const lesson = Number.isInteger(s.lesson_number) ? s.lesson_number : null;
+        const label = lesson !== null ? `Lesson ${lesson}` : (s.course_title ? 'Course page' : s.text);
+        if (!groups.has(course)) groups.set(course, new Map());
+        const items = groups.get(course);
+        if (!items.has(label)) items.set(label, { lesson, label, url: s.url });
+    }
+    return [...groups].map(([course, items]) => ({
+        course,
+        items: [...items.values()].sort((a, b) => (a.lesson ?? -1) - (b.lesson ?? -1)),
+    }));
+}
+
+const PLAY_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5z"/></svg>';
+
+// Render one course's sources: course title once, then one chip per lesson.
+// Links show only the label; the URL stays hidden in the href.
+function renderSourceGroup({ course, items }) {
+    const chips = items.map(({ label, url }) => {
+        if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+            return `<a class="source-chip" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer"
+                aria-label="${escapeAttr(`${course}, ${label} (opens in a new tab)`)}">${PLAY_ICON}<span>${escapeHtml(label)}</span></a>`;
+        }
+        return `<span class="source-chip source-chip--plain">${escapeHtml(label)}</span>`;
+    }).join('');
+    return `<div class="source-group"><div class="source-course">${escapeHtml(course)}</div><div class="source-chips">${chips}</div></div>`;
 }
 
 // Removed removeMessage function - no longer needed since we handle loading differently
