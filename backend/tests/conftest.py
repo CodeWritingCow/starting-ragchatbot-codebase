@@ -128,3 +128,115 @@ def make_tool_use_response():
         return fake_response(blocks, "tool_use")
 
     return _make
+
+
+# ---------------------------------------------------------------------------
+# API test app
+#
+# backend/app.py builds a real RAGSystem at import time and mounts ../frontend,
+# which depends on the working directory. Tests instead use this app, which
+# mirrors the API routes of app.py, takes the RAG system as an argument, and
+# serves a throwaway frontend directory. Keep the routes in step with app.py.
+# ---------------------------------------------------------------------------
+
+TEST_SESSION_ID = "session_test_1"
+TEST_INDEX_HTML = "<!DOCTYPE html><html><body><h1>Course Materials Assistant</h1></body></html>"
+
+
+def create_test_app(rag_system, frontend_dir: Path):
+    from typing import List, Optional
+
+    from fastapi import FastAPI, HTTPException
+    from fastapi.staticfiles import StaticFiles
+    from pydantic import BaseModel
+
+    class QueryRequest(BaseModel):
+        query: str
+        session_id: Optional[str] = None
+
+    class Source(BaseModel):
+        text: str
+        url: Optional[str] = None
+        course_title: Optional[str] = None
+        lesson_number: Optional[int] = None
+
+    class QueryResponse(BaseModel):
+        answer: str
+        sources: List[Source]
+        session_id: str
+
+    class CourseStats(BaseModel):
+        total_courses: int
+        course_titles: List[str]
+
+    app = FastAPI(title="Course Materials RAG System (test)")
+
+    @app.post("/api/query", response_model=QueryResponse)
+    async def query_documents(request: QueryRequest):
+        try:
+            session_id = request.session_id
+            if not session_id:
+                session_id = rag_system.session_manager.create_session()
+            answer, sources = rag_system.query(request.query, session_id)
+            return QueryResponse(answer=answer, sources=sources, session_id=session_id)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/api/courses", response_model=CourseStats)
+    async def get_course_stats():
+        try:
+            analytics = rag_system.get_course_analytics()
+            return CourseStats(
+                total_courses=analytics["total_courses"],
+                course_titles=analytics["course_titles"],
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.delete("/api/session/{session_id}")
+    async def delete_session(session_id: str):
+        rag_system.session_manager.delete_session(session_id)
+        return {"status": "ok"}
+
+    app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="static")
+    return app
+
+
+@pytest.fixture
+def mock_rag_system():
+    """A stand-in RAGSystem with canned answers; tests override return values as needed."""
+    from unittest.mock import MagicMock
+
+    rag = MagicMock()
+    rag.session_manager.create_session.return_value = TEST_SESSION_ID
+    rag.query.return_value = (
+        "An embedding is a list of numbers that captures meaning.",
+        [{
+            "text": f"{FIXTURE_COURSE_TITLE} - Lesson 1",
+            "url": FIXTURE_LESSON_LINKS[1],
+            "course_title": FIXTURE_COURSE_TITLE,
+            "lesson_number": 1,
+        }],
+    )
+    rag.get_course_analytics.return_value = {
+        "total_courses": 1,
+        "course_titles": [FIXTURE_COURSE_TITLE],
+    }
+    return rag
+
+
+@pytest.fixture
+def test_frontend_dir(tmp_path) -> Path:
+    frontend = tmp_path / "frontend"
+    frontend.mkdir()
+    (frontend / "index.html").write_text(TEST_INDEX_HTML, encoding="utf-8")
+    (frontend / "script.js").write_text("console.log('test');", encoding="utf-8")
+    return frontend
+
+
+@pytest.fixture
+def client(mock_rag_system, test_frontend_dir):
+    from fastapi.testclient import TestClient
+
+    with TestClient(create_test_app(mock_rag_system, test_frontend_dir)) as c:
+        yield c
