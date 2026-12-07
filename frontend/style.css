@@ -524,6 +524,7 @@ a.source-chip:focus-visible {
 }
 
 /* Sidebar Headers */
+.new-chat-button,
 .stats-header,
 .suggested-header {
     font-size: 0.875rem;
@@ -540,14 +541,24 @@ a.source-chip:focus-visible {
     letter-spacing: 0.5px;
 }
 
+.new-chat-button:focus,
 .stats-header:focus,
 .suggested-header:focus {
     color: var(--primary-color);
 }
 
+.new-chat-button:hover,
 .stats-header:hover,
 .suggested-header:hover {
     color: var(--primary-color);
+}
+
+/* Button-specific resets so it lines up with the <summary> headers */
+.new-chat-button {
+    display: block;
+    width: 100%;
+    font-family: inherit;
+    text-align: left;
 }
 
 .stats-header::-webkit-details-marker,
