@@ -99,7 +99,7 @@ class RAGSystem:
         
         return total_courses, total_chunks
     
-    def query(self, query: str, session_id: Optional[str] = None) -> Tuple[str, List[Dict[str, Optional[str]]]]:
+    def query(self, query: str, session_id: Optional[str] = None) -> Tuple[str, List[Dict]]:
         """
         Process a user query using the RAG system with tool-based search.
 
@@ -109,7 +109,8 @@ class RAGSystem:
 
         Returns:
             Tuple of (response, sources), where each source is a dict with
-            "text" (display label) and "url" (lesson or course link, or None).
+            "text" (display label), "url" (lesson or course link, or None),
+            "course_title" and "lesson_number" (None for course-level chunks).
             Sources are empty when no search ran.
         """
         # Create prompt for the AI with clear instructions

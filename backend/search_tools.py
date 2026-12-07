@@ -116,7 +116,12 @@ class CourseSearchTool(Tool):
                 if lesson_num is not None:
                     url = self.store.get_lesson_link(course_title, lesson_num)
                 link_cache[key] = url or self.store.get_course_link(course_title)
-            sources.append({"text": source_text, "url": link_cache[key]})
+            sources.append({
+                "text": source_text,
+                "url": link_cache[key],
+                "course_title": course_title,
+                "lesson_number": lesson_num,
+            })
 
             formatted.append(f"{header}\n{doc}")
         
