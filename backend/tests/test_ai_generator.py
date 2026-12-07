@@ -1,4 +1,5 @@
 """Tests for AIGenerator: does it call CourseSearchTool correctly and use the result?"""
+
 from unittest.mock import MagicMock, call
 
 import pytest
@@ -35,9 +36,14 @@ def calls(gen):
 # Direct answers (no tool use)
 # ---------------------------------------------------------------------------
 
-def test_direct_answer_returns_text_and_offers_tools(generator, search_tool_defs, make_text_response):
+
+def test_direct_answer_returns_text_and_offers_tools(
+    generator, search_tool_defs, make_text_response
+):
     generator.client.messages.create.return_value = make_text_response("Paris.")
-    out = generator.generate_response("Capital of France?", tools=search_tool_defs, tool_manager=MagicMock())
+    out = generator.generate_response(
+        "Capital of France?", tools=search_tool_defs, tool_manager=MagicMock()
+    )
 
     assert out == "Paris."
     (first,) = calls(generator)
@@ -67,16 +73,26 @@ def test_no_tools_means_no_tool_params(generator, make_text_response):
 # Tool use: search_course_content
 # ---------------------------------------------------------------------------
 
+
 def test_tool_use_executes_search_tool_with_model_input(
     generator, search_tool_defs, make_tool_use_response, make_text_response
 ):
     tool_input = {"query": "what is MCP", "course_name": "MCP", "lesson_number": 1}
-    first = make_tool_use_response(tool_input=tool_input, block_id="toolu_abc", preamble="Let me search.")
-    generator.client.messages.create.side_effect = [first, make_text_response("MCP is a protocol.")]
+    first = make_tool_use_response(
+        tool_input=tool_input, block_id="toolu_abc", preamble="Let me search."
+    )
+    generator.client.messages.create.side_effect = [
+        first,
+        make_text_response("MCP is a protocol."),
+    ]
     manager = MagicMock()
-    manager.execute_tool.return_value = "[MCP - Lesson 1]\nMCP connects apps to context."
+    manager.execute_tool.return_value = (
+        "[MCP - Lesson 1]\nMCP connects apps to context."
+    )
 
-    out = generator.generate_response("What is MCP?", tools=search_tool_defs, tool_manager=manager)
+    out = generator.generate_response(
+        "What is MCP?", tools=search_tool_defs, tool_manager=manager
+    )
 
     assert out == "MCP is a protocol."
     manager.execute_tool.assert_called_once_with("search_course_content", **tool_input)
@@ -87,11 +103,13 @@ def test_tool_use_executes_search_tool_with_model_input(
     assert msgs[1] == {"role": "assistant", "content": first.content}
     assert msgs[2] == {
         "role": "user",
-        "content": [{
-            "type": "tool_result",
-            "tool_use_id": "toolu_abc",
-            "content": "[MCP - Lesson 1]\nMCP connects apps to context.",
-        }],
+        "content": [
+            {
+                "type": "tool_result",
+                "tool_use_id": "toolu_abc",
+                "content": "[MCP - Lesson 1]\nMCP connects apps to context.",
+            }
+        ],
     }
     assert second_call["system"] == first_call["system"]
     # Round 2 may use tools again
@@ -100,8 +118,12 @@ def test_tool_use_executes_search_tool_with_model_input(
     assert len(first_call["messages"]) == 1
 
 
-def test_tool_use_without_tool_manager_does_not_execute(generator, make_tool_use_response):
-    generator.client.messages.create.return_value = make_tool_use_response(preamble="Searching")
+def test_tool_use_without_tool_manager_does_not_execute(
+    generator, make_tool_use_response
+):
+    generator.client.messages.create.return_value = make_tool_use_response(
+        preamble="Searching"
+    )
     # No tool_manager: falls back to the first block's text
     assert generator.generate_response("q", tools=[{"name": "x"}]) == "Searching"
 
@@ -115,11 +137,15 @@ def test_real_tool_manager_feeds_search_results_to_claude(
     manager.register_tool(CourseOutlineTool(temp_store))
 
     generator.client.messages.create.side_effect = [
-        make_tool_use_response(tool_input={"query": "cosine similarity", "course_name": "Fixture"}),
+        make_tool_use_response(
+            tool_input={"query": "cosine similarity", "course_name": "Fixture"}
+        ),
         make_text_response("Cosine similarity compares embeddings."),
     ]
     out = generator.generate_response(
-        "What is cosine similarity?", tools=manager.get_tool_definitions(), tool_manager=manager
+        "What is cosine similarity?",
+        tools=manager.get_tool_definitions(),
+        tool_manager=manager,
     )
 
     assert out == "Cosine similarity compares embeddings."
@@ -132,6 +158,7 @@ def test_real_tool_manager_feeds_search_results_to_claude(
 # ---------------------------------------------------------------------------
 # Robustness: failures that would surface as HTTP 500 / "Query failed"
 # ---------------------------------------------------------------------------
+
 
 def test_empty_final_response_does_not_raise(generator, make_tool_use_response):
     generator.client.messages.create.side_effect = [
@@ -148,15 +175,25 @@ def test_final_response_text_after_non_text_block(generator, make_tool_use_respo
     """The answer must be read from the text block, not blindly from content[0]."""
     generator.client.messages.create.side_effect = [
         make_tool_use_response(),
-        fake_response([tool_use_block("search_course_content", {"query": "x"}, "toolu_2"),
-                       text_block("Final answer.")], "end_turn"),
+        fake_response(
+            [
+                tool_use_block("search_course_content", {"query": "x"}, "toolu_2"),
+                text_block("Final answer."),
+            ],
+            "end_turn",
+        ),
     ]
     manager = MagicMock()
     manager.execute_tool.return_value = "r"
-    assert generator.generate_response("q", tools=[{"name": "x"}], tool_manager=manager) == "Final answer."
+    assert (
+        generator.generate_response("q", tools=[{"name": "x"}], tool_manager=manager)
+        == "Final answer."
+    )
 
 
-def test_tool_exception_is_reported_to_claude_not_raised(generator, make_tool_use_response, make_text_response):
+def test_tool_exception_is_reported_to_claude_not_raised(
+    generator, make_tool_use_response, make_text_response
+):
     generator.client.messages.create.side_effect = [
         make_tool_use_response(),
         make_text_response("Sorry, search failed."),
@@ -183,16 +220,21 @@ def test_wrong_argument_name_from_model_does_not_raise(
     manager.register_tool(CourseSearchTool(temp_store))
     manager.register_tool(CourseOutlineTool(temp_store))
     generator.client.messages.create.side_effect = [
-        make_tool_use_response(tool_input={"query": "embeddings", "course_title": "Fixture"}),
+        make_tool_use_response(
+            tool_input={"query": "embeddings", "course_title": "Fixture"}
+        ),
         make_text_response("answer"),
     ]
-    out = generator.generate_response("q", tools=manager.get_tool_definitions(), tool_manager=manager)
+    out = generator.generate_response(
+        "q", tools=manager.get_tool_definitions(), tool_manager=manager
+    )
     assert out == "answer"
 
 
 # ---------------------------------------------------------------------------
 # Sequential tool calling: up to 2 rounds per query
 # ---------------------------------------------------------------------------
+
 
 def tool_results_in(call_kwargs):
     """The tool_result blocks sent in a call's last (user) message."""
@@ -202,17 +244,29 @@ def tool_results_in(call_kwargs):
 @pytest.fixture
 def all_tool_defs():
     store = MagicMock()
-    return [CourseSearchTool(store).get_tool_definition(), CourseOutlineTool(store).get_tool_definition()]
+    return [
+        CourseSearchTool(store).get_tool_definition(),
+        CourseOutlineTool(store).get_tool_definition(),
+    ]
 
 
 def test_two_sequential_rounds_outline_then_search(
     generator, all_tool_defs, make_tool_use_response, make_text_response
 ):
     r1 = make_tool_use_response("get_course_outline", {"course_title": "X"}, "toolu_1")
-    r2 = make_tool_use_response("search_course_content", {"query": "Prompt caching"}, "toolu_2")
-    generator.client.messages.create.side_effect = [r1, r2, make_text_response("Course Y covers it.")]
+    r2 = make_tool_use_response(
+        "search_course_content", {"query": "Prompt caching"}, "toolu_2"
+    )
+    generator.client.messages.create.side_effect = [
+        r1,
+        r2,
+        make_text_response("Course Y covers it."),
+    ]
     manager = MagicMock()
-    manager.execute_tool.side_effect = ["Lesson 4: Prompt caching", "[Course Y - Lesson 2]\ncaching"]
+    manager.execute_tool.side_effect = [
+        "Lesson 4: Prompt caching",
+        "[Course Y - Lesson 2]\ncaching",
+    ]
 
     out = generator.generate_response(
         "Find a course on the same topic as lesson 4 of course X",
@@ -234,12 +288,20 @@ def test_two_sequential_rounds_outline_then_search(
     assert [len(c["messages"]) for c in (c1, c2, c3)] == [1, 3, 5]
     assert c2["messages"][1] == {"role": "assistant", "content": r1.content}
     assert tool_results_in(c2) == [
-        {"type": "tool_result", "tool_use_id": "toolu_1", "content": "Lesson 4: Prompt caching"}
+        {
+            "type": "tool_result",
+            "tool_use_id": "toolu_1",
+            "content": "Lesson 4: Prompt caching",
+        }
     ]
     assert c3["messages"][:3] == c2["messages"]
     assert c3["messages"][3] == {"role": "assistant", "content": r2.content}
     assert tool_results_in(c3) == [
-        {"type": "tool_result", "tool_use_id": "toolu_2", "content": "[Course Y - Lesson 2]\ncaching"}
+        {
+            "type": "tool_result",
+            "tool_use_id": "toolu_2",
+            "content": "[Course Y - Lesson 2]\ncaching",
+        }
     ]
     # Conversation history stays in the system prompt on every call
     assert c1["system"] == c2["system"] == c3["system"]
@@ -329,7 +391,9 @@ def test_no_results_string_is_not_a_failure(
 ):
     generator.client.messages.create.side_effect = [
         make_tool_use_response(block_id="toolu_1"),
-        make_tool_use_response(tool_input={"query": "better query"}, block_id="toolu_2"),
+        make_tool_use_response(
+            tool_input={"query": "better query"}, block_id="toolu_2"
+        ),
         make_text_response("Found it."),
     ]
     manager = MagicMock()
@@ -343,18 +407,25 @@ def test_no_results_string_is_not_a_failure(
     assert manager.execute_tool.call_count == 2
 
 
-def test_every_tool_block_in_a_round_gets_a_result(generator, all_tool_defs, make_text_response):
+def test_every_tool_block_in_a_round_gets_a_result(
+    generator, all_tool_defs, make_text_response
+):
     generator.client.messages.create.side_effect = [
-        fake_response([
-            tool_use_block("get_course_outline", {"course_title": "A"}, "toolu_a"),
-            tool_use_block("get_course_outline", {"course_title": "B"}, "toolu_b"),
-        ], "tool_use"),
+        fake_response(
+            [
+                tool_use_block("get_course_outline", {"course_title": "A"}, "toolu_a"),
+                tool_use_block("get_course_outline", {"course_title": "B"}, "toolu_b"),
+            ],
+            "tool_use",
+        ),
         make_text_response("Comparison."),
     ]
     manager = MagicMock()
     manager.execute_tool.side_effect = [RuntimeError("boom"), "outline B"]
 
-    out = generator.generate_response("Compare A and B", tools=all_tool_defs, tool_manager=manager)
+    out = generator.generate_response(
+        "Compare A and B", tools=all_tool_defs, tool_manager=manager
+    )
 
     assert out == "Comparison."
     assert manager.execute_tool.call_count == 2
@@ -367,11 +438,16 @@ def test_every_tool_block_in_a_round_gets_a_result(generator, all_tool_defs, mak
 def test_max_tool_rounds_is_configurable(make_tool_use_response, make_text_response):
     gen = AIGenerator(api_key="test-key", model="test-model", max_tool_rounds=1)
     gen.client = MagicMock()
-    gen.client.messages.create.side_effect = [make_tool_use_response(), make_text_response("ok")]
+    gen.client.messages.create.side_effect = [
+        make_tool_use_response(),
+        make_text_response("ok"),
+    ]
     manager = MagicMock()
     manager.execute_tool.return_value = "results"
 
-    assert gen.generate_response("q", tools=[{"name": "x"}], tool_manager=manager) == "ok"
+    assert (
+        gen.generate_response("q", tools=[{"name": "x"}], tool_manager=manager) == "ok"
+    )
     assert "tools" not in calls(gen)[1]
 
 
@@ -382,10 +458,16 @@ def test_real_manager_two_rounds_combines_sources(
     manager.register_tool(CourseSearchTool(temp_store))
     manager.register_tool(CourseOutlineTool(temp_store))
     generator.client.messages.create.side_effect = [
-        make_tool_use_response("get_course_outline", {"course_title": "Fixture"}, "toolu_1"),
+        make_tool_use_response(
+            "get_course_outline", {"course_title": "Fixture"}, "toolu_1"
+        ),
         make_tool_use_response(
             "search_course_content",
-            {"query": "metadata filtering where clause", "course_name": "Fixture", "lesson_number": 2},
+            {
+                "query": "metadata filtering where clause",
+                "course_name": "Fixture",
+                "lesson_number": 2,
+            },
             "toolu_2",
         ),
         make_text_response("Lesson 2 covers where clauses."),
@@ -416,6 +498,7 @@ def test_real_manager_two_rounds_combines_sources(
 # Live: the real Anthropic API with the configured model
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.live
 def test_live_generator_calls_search_tool(temp_store):
     manager = ToolManager()
@@ -440,7 +523,9 @@ def test_live_multi_step_question_answers_with_sources(temp_store):
     manager = ToolManager()
     manager.register_tool(CourseSearchTool(temp_store))
     manager.register_tool(CourseOutlineTool(temp_store))
-    gen = AIGenerator(config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL, config.MAX_TOOL_ROUNDS)
+    gen = AIGenerator(
+        config.ANTHROPIC_API_KEY, config.ANTHROPIC_MODEL, config.MAX_TOOL_ROUNDS
+    )
 
     out = gen.generate_response(
         "Answer this question about course materials: what does the last lesson of the "
